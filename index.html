@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ডিজিটাল আমানত খাতা - হাজী মোদাচ্ছের ক্লথ স্টোর</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        :root { --gold: #c5a01d; --blue: #002d62; --red: #d32f2f; --green: #2e7d32; --bg: #f4f7f6; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); margin: 0; padding: 10px; color: #333; }
+        
+        .container { max-width: 1100px; margin: auto; display: grid; grid-template-columns: 320px 1fr; gap: 20px; }
+        @media (max-width: 850px) { .container { grid-template-columns: 1fr; } }
+
+        .sidebar { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); height: fit-content; position: sticky; top: 10px; }
+        .sidebar h3 { color: var(--blue); border-bottom: 2px solid #eee; padding-bottom: 10px; margin-top: 0; cursor: pointer; }
+        
+        .search-box { width: 100%; padding: 12px; border: 2px solid #e0e0e0; border-radius: 8px; margin-bottom: 15px; font-size: 15px; box-sizing: border-box; outline: none; transition: 0.3s; }
+        .search-box:focus { border-color: var(--blue); }
+
+        .add-cust-form { background: #f9f9f9; padding: 10px; border-radius: 10px; margin-bottom: 20px; border: 1px solid #ddd; }
+        .cust-list { max-height: 450px; overflow-y: auto; }
+        .cust-item { padding: 15px; border-bottom: 1px solid #eee; cursor: pointer; transition: 0.2s; border-radius: 8px; margin-bottom: 5px; display: flex; justify-content: space-between; }
+        .cust-item:hover { background: #f0f7ff; }
+        .cust-item.active { background: var(--blue); color: white; }
+
+        .main-ledger { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); position: relative; min-height: 650px; }
+        
+        .db-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .db-card { padding: 15px; border-radius: 10px; color: white; text-align: center; }
+        .bg-blue { background: var(--blue); } .bg-gold { background: var(--gold); }
+
+        .balance-header { text-align: center; margin-bottom: 30px; border-bottom: 3px solid var(--gold); padding-bottom: 20px; }
+        .balance-box { font-size: 50px; font-weight: bold; color: var(--gold); border: 4px solid var(--gold); display: inline-block; padding: 10px 40px; border-radius: 15px; background: #fffcf0; }
+        
+        .entry-section { background: #fcfcfc; padding: 20px; border-radius: 12px; border: 1px solid #eee; margin-bottom: 30px; }
+        .input-row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; box-sizing: border-box; }
+        
+        .btn { padding: 15px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; color: white; transition: 0.2s; font-size: 16px; }
+        .btn-save { background: var(--blue); width: 100%; margin-bottom: 10px; }
+        .btn-full-print { background: #ff9800; width: 100%; margin-bottom: 10px; }
+        .btn-close { background: var(--red); width: 100%; margin-top: 10px; }
+
+        .ledger-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        .ledger-table th, .ledger-table td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
+        .tr-deposit { color: var(--green); font-weight: bold; }
+        .tr-withdraw { color: var(--red); font-weight: bold; }
+        .action-btn { background: #f1f1f1; border: none; cursor: pointer; font-size: 14px; color: #555; padding: 5px 8px; border-radius: 4px; margin-right: 5px; }
+        .action-btn:hover { background: #e0e0e0; }
+
+        @media print {
+            .no-print { display: none !important; }
+            #print-area { display: block !important; width: 58mm; font-size: 12px; }
+            .print-header { text-align: center; border-bottom: 1px dashed #000; padding-bottom: 10px; }
+            .print-table { width: 100%; border-collapse: collapse; }
+            .print-table td { padding: 5px 0; border-bottom: 1px solid #eee; font-size: 11px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container no-print">
+    <div class="sidebar">
+        <h3 onclick="location.reload()">📖 আমানত বই</h3>
+        <input type="text" id="search-input" class="search-box" placeholder="আমানতকারী খুঁজুন..." onkeyup="filterCustomers()">
+        <div class="add-cust-form">
+            <input type="text" id="new-cust-name" placeholder="নতুন নাম-এলাকা">
+            <button class="btn btn-save" style="font-size:14px; margin-top:10px; padding: 10px;" onclick="addAmanatkari()">তালিকায় যোগ করুন</button>
+        </div>
+        <div id="cust-list-ui" class="cust-list">লোড হচ্ছে...</div>
+    </div>
+
+    <div class="main-ledger">
+        <div id="welcome-msg">
+            <div style="text-align:center; padding: 50px 0; color:#888;">
+                <div style="font-size:60px;">📓</div>
+                <h2>হাজী মোদাচ্ছের ক্লথ স্টোর</h2>
+                <div class="db-grid">
+                    <div class="db-card bg-blue"><span>মোট আমানত</span><br><b id="total-shop-bal">০</b></div>
+                    <div class="db-card bg-gold"><span>আমানতকারী</span><br><b id="total-cust-count">০</b></div>
+                </div>
+                তালিকা থেকে নাম সিলেক্ট করুন।
+            </div>
+        </div>
+
+        <div id="ledger-content" style="display:none;">
+            <div class="balance-header">
+                <h2 id="active-title" style="margin:0 0 10px 0; color:var(--blue);"></h2>
+                <div id="main-balance" class="balance-box">০</div>
+            </div>
+
+            <div class="entry-section">
+                <div class="input-row">
+                    <input type="date" id="t-date">
+                    <select id="t-type">
+                        <option value="deposit">আমানত গ্রহণ (+)</option>
+                        <option value="withdraw">টাকা প্রদান (-)</option>
+                    </select>
+                </div>
+                <div class="input-row">
+                    <input type="text" id="p-desc" placeholder="বিবরণ">
+                    <input type="number" id="t-amt" placeholder="টাকার পরিমাণ">
+                </div>
+                <button id="save-btn" class="btn btn-save" onclick="saveData()">হিসাব সেভ করুন</button>
+                <button class="btn btn-full-print" onclick="printFullReport()">পুরো হিসাব প্রিন্ট করুন 📄</button>
+                <button class="btn btn-close" onclick="finalizeAccount()">হিসাব ক্লোজ ও ডিলিট করুন</button>
+            </div>
+
+            <table class="ledger-table">
+                <thead><tr><th>তারিখ</th><th>বিবরণ</th><th>টাকা</th><th>অ্যাকশন</th></tr></thead>
+                <tbody id="ledger-rows"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="print-area" style="display:none;">
+    <div class="print-header">
+        <h2 style="margin:0;">হাজী মোদাচ্ছের ক্লথ স্টোর</h2>
+        <p style="margin:3px 0;">সন্দ্বীপ, ০১৭০৯-৩৪২০১৮</p>
+        <p id="p-cust-name" style="font-weight:bold; margin-top:10px;"></p>
+    </div>
+    <table class="print-table" id="p-table-body"></table>
+    <div style="border-top:2px solid #000; margin-top:10px; text-align:right; font-weight:bold; padding-top:5px;">
+        মোট আমানত: <span id="p-final-bal"></span>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyB-4NWcWQgw5vkAnq8r1gZKzM-nS53hIeQ",
+        authDomain: "haji-cloth-store.firebaseapp.com",
+        databaseURL: "https://haji-cloth-store-default-rtdb.firebaseio.com",
+        projectId: "haji-cloth-store",
+        storageBucket: "haji-cloth-store.firebasestorage.app",
+        messagingSenderId: "944010988937",
+        appId: "1:944010988937:web:3e5339759862691312a558"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let activeID = null;
+    let balanceVal = 0;
+    let editModeKey = null;
+
+    function addAmanatkari() {
+        const name = document.getElementById('new-cust-name').value.trim();
+        if(!name) return alert("নাম লিখুন!");
+        db.ref('amanat_ledger/' + name + '/info').set({ created: Date.now() });
+        document.getElementById('new-cust-name').value = "";
+    }
+
+    db.ref('amanat_ledger').on('value', snap => {
+        const list = document.getElementById('cust-list-ui');
+        list.innerHTML = "";
+        const allData = snap.val();
+        let totalShopBal = 0, custCount = 0;
+        
+        if(!allData) return list.innerHTML = "তালিকা খালি";
+        
+        Object.keys(allData).forEach(id => {
+            custCount++;
+            let custBal = 0;
+            if(allData[id].trans) {
+                Object.values(allData[id].trans).forEach(t => {
+                    if(t.type === 'deposit') custBal += t.amt; else custBal -= t.amt;
+                });
+            }
+            totalShopBal += custBal;
+
+            list.innerHTML += `<div class="cust-item ${activeID===id?'active':''}" data-name="${id.toLowerCase()}" onclick="openLedger('${id}')">
+                <span>${id}</span> <span>➔</span>
+            </div>`;
+        });
+        document.getElementById('total-shop-bal').innerText = totalShopBal + "/-";
+        document.getElementById('total-cust-count').innerText = custCount;
+    });
+
+    function filterCustomers() {
+        const input = document.getElementById('search-input').value.toLowerCase();
+        const items = document.getElementsByClassName('cust-item');
+        for (let item of items) {
+            const name = item.getAttribute('data-name');
+            item.style.display = name.includes(input) ? "flex" : "none";
+        }
+    }
+
+    function openLedger(id) {
+        activeID = id;
+        editModeKey = null;
+        document.getElementById('save-btn').innerText = "হিসাব সেভ করুন";
+        document.getElementById('welcome-msg').style.display = 'none';
+        document.getElementById('ledger-content').style.display = 'block';
+        document.getElementById('active-title').innerText = id;
+        document.getElementById('t-date').valueAsDate = new Date();
+        
+        db.ref('amanat_ledger/' + id + '/trans').on('value', snap => {
+            const rows = document.getElementById('ledger-rows');
+            rows.innerHTML = "";
+            let total = 0;
+            if(snap.val()) {
+                const transObj = snap.val();
+                const data = Object.keys(transObj).sort((a,b)=>transObj[b].ts - transObj[a].ts);
+                data.forEach(key => {
+                    const i = transObj[key];
+                    if(i.type==='deposit') total += i.amt; else total -= i.amt;
+                    rows.innerHTML += `<tr class="tr-${i.type}">
+                        <td>${i.date}</td><td>${i.desc}</td><td>${i.type==='deposit'?'+':'-'}${i.amt}/-</td>
+                        <td>
+                            <button class="action-btn" onclick="editEntry('${key}','${i.date}','${i.type}','${i.desc}',${i.amt})">✎</button>
+                            <button class="action-btn" style="color:red" onclick="deleteEntry('${key}')">✖</button>
+                        </td>
+                    </tr>`;
+                });
+            }
+            balanceVal = total;
+            document.getElementById('main-balance').innerText = total;
+        });
+    }
+
+    function saveData() {
+        const amt = parseFloat(document.getElementById('t-amt').value);
+        const desc = document.getElementById('p-desc').value || "নিজ";
+        const date = document.getElementById('t-date').value;
+        const type = document.getElementById('t-type').value;
+        if(!amt) return alert("টাকা লিখুন!");
+
+        if(editModeKey) {
+            db.ref('amanat_ledger/' + activeID + '/trans/' + editModeKey).update({ date, type, desc, amt });
+            editModeKey = null;
+            document.getElementById('save-btn').innerText = "হিসাব সেভ করুন";
+        } else {
+            db.ref('amanat_ledger/' + activeID + '/trans').push({ date, type, desc, amt, ts: Date.now() });
+        }
+        document.getElementById('t-amt').value = ""; document.getElementById('p-desc').value = "";
+    }
+
+    function editEntry(key, date, type, desc, amt) {
+        editModeKey = key;
+        document.getElementById('t-date').value = date;
+        document.getElementById('t-type').value = type;
+        document.getElementById('p-desc').value = desc;
+        document.getElementById('t-amt').value = amt;
+        document.getElementById('save-btn').innerText = "আপডেট করুন";
+        window.scrollTo(0, 200);
+    }
+
+    function deleteEntry(key) {
+        if(confirm("এই লেনদেনটি কি ডিলিট করতে চান?")) {
+            db.ref('amanat_ledger/' + activeID + '/trans/' + key).remove();
+        }
+    }
+
+    function printFullReport() {
+        if(!activeID) return;
+        document.getElementById('p-cust-name').innerText = "নাম: " + activeID;
+        document.getElementById('p-final-bal').innerText = balanceVal + "/-";
+        const pTable = document.getElementById('p-table-body');
+        pTable.innerHTML = "<tr><td><b>তারিখ</b></td><td><b>বিবরণ</b></td><td><b>টাকা</b></td></tr>";
+        db.ref('amanat_ledger/' + activeID + '/trans').once('value', snap => {
+            if(snap.val()) {
+                Object.values(snap.val()).sort((a,b)=>a.ts - b.ts).forEach(i => {
+                    pTable.innerHTML += `<tr><td>${i.date}</td><td>${i.desc}</td><td>${i.type==='deposit'?'+':'-'}${i.amt}</td></tr>`;
+                });
+                window.print();
+            }
+        });
+    }
+
+    function finalizeAccount() {
+        if(balanceVal !== 0) {
+            alert("জমা ও খরচ সমান না হলে হিসাব ক্লোজ হবে না। বাকি: " + balanceVal);
+        } else {
+            if(confirm("সব ডাটা কি চিরতরে ডিলিট করতে চান?")) {
+                db.ref('amanat_ledger/' + activeID).remove().then(() => {
+                    alert("ডিলিট করা হয়েছে।");
+                    location.reload();
+                });
+            }
+        }
+    }
+</script>
+</body>
+</html>
