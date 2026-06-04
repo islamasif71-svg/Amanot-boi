@@ -7,6 +7,7 @@
     
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 
     <style>
         :root { --gold: #c5a01d; --blue: #002d62; --red: #d32f2f; --green: #2e7d32; --bg: #f4f7f6; }
@@ -143,6 +144,10 @@
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
 
+    // Auth check — Main Code থেকে login না করলে ঢুকতে পারবে না
+    firebase.auth().onAuthStateChanged(function(user) {
+        if (user === null) { window.location.href = 'https://islamasif71-svg.github.io/MAIN-POS/'; }
+    });
     let activeID = null;
     let balanceVal = 0;
     let editModeKey = null;
